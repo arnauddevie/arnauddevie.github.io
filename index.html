@@ -1,0 +1,243 @@
+<h2 class="sr-only" style="position: absolute; width: 1px; height: 1px; overflow: hidden;">Interactive tool with five vertical sliders stacked from top quintile to bottom quintile, a live stacked column chart with the top quintile at the top and the bottom quintile at the bottom, and two match columns comparing the chosen split to historical distributions.</h2>
+
+<div style="display: flex; gap: 28px; align-items: flex-start;">
+  <div id="rows" style="flex-shrink: 0;"></div>
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; flex-shrink: 0;">
+    <div style="display: flex; flex-direction: column; width: 52px; border-radius: var(--radius); overflow: hidden;" id="chart"></div>
+    <span style="font-size: 11px; color: var(--text-muted);">Your split</span>
+  </div>
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; flex-shrink: 0; min-width: 110px;">
+    <div style="display: flex; flex-direction: column; width: 52px; border-radius: var(--radius); overflow: hidden; background: var(--surface-1);" id="matchChart"></div>
+    <span style="font-size: 11px; color: var(--text-muted); text-align: center;" id="matchLabel">No match yet</span>
+  </div>
+  <div style="display: flex; flex-direction: column; align-items: center; gap: 6px; flex-shrink: 0; min-width: 110px;">
+    <div style="display: flex; flex-direction: column; width: 52px; border-radius: var(--radius); overflow: hidden; background: var(--surface-1);" id="matchChartUS"></div>
+    <span style="font-size: 11px; color: var(--text-muted); text-align: center;" id="matchLabelUS">No match yet</span>
+  </div>
+</div>
+
+<div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding-top: 1rem; border-top: 0.5px solid var(--border);">
+  <span style="font-size: 13px; color: var(--text-secondary);">Total</span>
+  <span style="font-size: 15px; font-weight: 500;" id="total">100%</span>
+</div>
+
+<div style="display: flex; gap: 8px; margin-top: 1rem;">
+  <button id="resetEqual">Reset to equal (20/20/20/20/20)</button>
+</div>
+<div style="margin-top: 8px;">
+  <button id="findMatch" style="width: 100%;">Find closest match (all history + US only)</button>
+</div>
+
+<style>
+input[type=range].vslider {
+  -webkit-appearance: slider-vertical;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 6px;
+  height: 90px;
+}
+</style>
+
+<script>
+(function() {
+  var tiers = [
+    { key: 'top', label: 'Top 20%', color: '#BAE1FF', dark: '#1f5a8a' },
+    { key: 'fourth', label: 'Upper middle class', color: '#BAFFC9', dark: '#2a7a3f' },
+    { key: 'third', label: 'Middle class', color: '#FFFFBA', dark: '#7a7a1f' },
+    { key: 'second', label: 'Lower middle class', color: '#FFDFBA', dark: '#8a5f2a' },
+    { key: 'bottom', label: 'Bottom 20%', color: '#FFB3BA', dark: '#8a3a3f' }
+  ];
+  var values = [20, 20, 20, 20, 20];
+
+  var history = [
+    { label: 'Nordic countries, today', v: [35,23,18,14,10] },
+    { label: 'USSR, 1980s', v: [35,24,18,14,9] },
+    { label: 'Slovenia, today', v: [34,23,18,15,10] },
+    { label: 'US, today', v: [47,23,15,10,5] },
+    { label: 'Brazil, today', v: [59,19,12,7,3] },
+    { label: 'South Africa, today', v: [65,20,9,4,2] },
+    { label: 'US 1900, pre-tax', v: [49.3,22.9,14.9,9.4,3.5] },
+    { label: 'US 1910, pre-tax', v: [51.3,22.2,14.3,8.8,3.4] },
+    { label: 'US 1920, pre-tax', v: [48.6,22.9,15.2,9.6,3.7] },
+    { label: 'US 1930, pre-tax', v: [52.1,22.1,14.0,8.6,3.2] },
+    { label: 'US 1940, pre-tax', v: [45.4,23.9,16.4,10.4,3.9] },
+    { label: 'US 1950, pre-tax', v: [41.7,24.4,17.7,11.7,4.5] },
+    { label: 'US 1960, pre-tax', v: [42.2,23.9,17.5,11.9,4.5] },
+    { label: 'US 1970, pre-tax', v: [43.7,24.3,17.3,10.7,4.0] },
+    { label: 'US 1980, pre-tax', v: [50.4,18.9,15.4,10.4,4.9] },
+    { label: 'US 1990, pre-tax', v: [53.4,18.4,14.4,9.4,4.4] },
+    { label: 'US 2000, pre-tax', v: [55.4,17.9,13.9,8.9,3.9] },
+    { label: 'US 2010, pre-tax', v: [56.4,17.7,13.6,8.6,3.7] },
+    { label: 'US 2020, pre-tax', v: [56.9,17.4,13.5,8.5,3.7] },
+    { label: 'US 2024, pre-tax', v: [56.4,17.9,13.4,8.4,3.9] },
+    { label: 'US 1900, post-tax', v: [47.9,23.3,15.2,9.8,3.8] },
+    { label: 'US 1910, post-tax', v: [49.0,22.9,14.8,9.4,3.9] },
+    { label: 'US 1920, post-tax', v: [43.9,23.9,15.8,11.0,5.4] },
+    { label: 'US 1930, post-tax', v: [48.6,22.8,14.4,9.7,4.5] },
+    { label: 'US 1940, post-tax', v: [39.6,24.1,16.6,12.6,7.1] },
+    { label: 'US 1950, post-tax', v: [34.9,24.5,17.8,14.4,8.4] },
+    { label: 'US 1960, post-tax', v: [35.6,23.9,17.5,14.5,8.5] },
+    { label: 'US 1970, post-tax', v: [35.8,24.6,17.5,13.7,8.4] },
+    { label: 'US 1980, post-tax', v: [43.0,21.5,16.5,12.0,7.0] },
+    { label: 'US 1990, post-tax', v: [45.1,20.9,16.1,11.4,6.5] },
+    { label: 'US 2000, post-tax', v: [47.5,20.0,15.7,10.8,6.0] },
+    { label: 'US 2010, post-tax', v: [46.4,20.1,15.8,11.1,6.6] },
+    { label: 'US 2020, post-tax', v: [45.1,19.0,15.9,11.8,8.2] },
+    { label: 'US 2024, post-tax', v: [47.1,19.6,15.6,11.1,6.6] },
+    { label: 'Denmark 1920, pre-tax', v: [55.7,20.0,12.5,8.3,3.5] },
+    { label: 'Denmark 1950, pre-tax', v: [44.2,22.8,16.0,11.5,5.5] },
+    { label: 'Denmark 1980, pre-tax', v: [42.4,22.8,16.3,12.0,6.5] },
+    { label: 'Denmark 2024, pre-tax', v: [46.5,21.6,15.2,11.0,5.7] },
+    { label: 'Denmark 1950, post-tax', v: [37.2,22.8,16.0,14.3,9.7] },
+    { label: 'Denmark 1970, post-tax', v: [31.0,23.2,16.9,16.4,12.5] },
+    { label: 'Denmark 2000, post-tax', v: [37.0,22.0,15.5,14.6,10.9] },
+    { label: 'Denmark 2024, post-tax', v: [37.7,21.7,17.2,14.0,9.4] }
+  ];
+  var historyUS = history.filter(function(h) { return h.label.indexOf('US ') === 0 || h.label.indexOf('US,') === 0; });
+
+  var rowsEl = document.getElementById('rows');
+  var totalEl = document.getElementById('total');
+  var chartEl = document.getElementById('chart');
+  var matchChartEl = document.getElementById('matchChart');
+  var matchLabelEl = document.getElementById('matchLabel');
+  var matchChartUSEl = document.getElementById('matchChartUS');
+  var matchLabelUSEl = document.getElementById('matchLabelUS');
+
+  tiers.forEach(function(t, i) {
+    var row = document.createElement('div');
+    row.style.cssText = 'display: flex; align-items: center; gap: 14px; margin-bottom: 10px;';
+    row.innerHTML =
+      '<span style="width: 10px; height: 10px; border-radius: 2px; background: ' + t.color + '; flex-shrink: 0;"></span>' +
+      '<label style="font-size: 12px; color: var(--text-secondary); width: 108px; flex-shrink: 0;">' + t.label + '</label>' +
+      '<input type="range" class="vslider" min="0" max="100" step="1" value="20" id="s-' + i + '" />' +
+      '<span style="font-size: 14px; font-weight: 500; width: 40px; text-align: right;" id="v-' + i + '">20%</span>';
+    rowsEl.appendChild(row);
+  });
+
+  tiers.forEach(function(t, i) {
+    var seg = document.createElement('div');
+    seg.id = 'seg-' + i;
+    seg.style.cssText = 'width: 100%; height: 20%; background: ' + t.color + '; display: flex; align-items: center; justify-content: center; transition: height 0.1s;';
+    chartEl.appendChild(seg);
+  });
+
+  function syncChartHeight() {
+    var h = rowsEl.offsetHeight;
+    chartEl.style.height = h + 'px';
+    matchChartEl.style.height = h + 'px';
+    matchChartUSEl.style.height = h + 'px';
+  }
+  syncChartHeight();
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function distributeEqual(indices, totalDelta) {
+    var remaining = totalDelta;
+    var active = indices.slice();
+    var guard = 0;
+    while (active.length > 0 && Math.abs(remaining) > 1e-9 && guard < 20) {
+      guard++;
+      var per = remaining / active.length;
+      var next = [];
+      var allocated = 0;
+      active.forEach(function(idx) {
+        var newVal = values[idx] + per;
+        if (newVal < 0) {
+          allocated += (0 - values[idx]);
+          values[idx] = 0;
+        } else {
+          values[idx] = newVal;
+          allocated += per;
+          next.push(idx);
+        }
+      });
+      remaining -= allocated;
+      active = next;
+    }
+  }
+
+  function handleChange(i, requestedVal) {
+    var lowerBound = (i < 4) ? values[i + 1] : 0;
+    var upperBound = (i > 0) ? values[i - 1] : 100;
+    var v = clamp(requestedVal, lowerBound, upperBound);
+    var delta = v - values[i];
+    if (Math.abs(delta) < 1e-9) { render(); return; }
+
+    values[i] = v;
+
+    var absorb;
+    if (i === 4) {
+      absorb = [0, 1, 2, 3];
+    } else {
+      absorb = [];
+      for (var k = i + 1; k <= 4; k++) absorb.push(k);
+    }
+    distributeEqual(absorb, -delta);
+    render();
+  }
+
+  function render() {
+    var sum = values.reduce(function(a, b) { return a + b; }, 0);
+    var diff = 100 - sum;
+    if (Math.abs(diff) > 0.01) {
+      var maxIdx = 0;
+      for (var k = 1; k < 5; k++) if (values[k] > values[maxIdx]) maxIdx = k;
+      values[maxIdx] += diff;
+    }
+    tiers.forEach(function(t, i) {
+      var pct = Math.round(values[i]);
+      document.getElementById('s-' + i).value = pct;
+      document.getElementById('v-' + i).textContent = pct + '%';
+      var seg = document.getElementById('seg-' + i);
+      seg.style.height = values[i] + '%';
+      seg.innerHTML = values[i] > 8 ? '<span style="font-size: 10px; font-weight: 500; color: ' + t.dark + ';">' + pct + '%</span>' : '';
+    });
+    var totalCheck = values.reduce(function(s, v) { return s + Math.round(v); }, 0);
+    totalEl.textContent = totalCheck + '%';
+    totalEl.style.color = totalCheck === 100 ? 'var(--text-primary)' : 'var(--text-danger)';
+  }
+
+  function renderMatchInto(chartElTarget, labelElTarget, list) {
+    var best = null, bestDist = Infinity;
+    list.forEach(function(h) {
+      var dist = 0;
+      for (var k = 0; k < 5; k++) {
+        var d = values[k] - h.v[k];
+        dist += d * d;
+      }
+      if (dist < bestDist) { bestDist = dist; best = h; }
+    });
+    if (!best) return;
+    chartElTarget.innerHTML = '';
+    tiers.forEach(function(t, i) {
+      var seg = document.createElement('div');
+      var pct = Math.round(best.v[i]);
+      seg.style.cssText = 'width: 100%; height: ' + best.v[i] + '%; background: ' + t.color + '; display: flex; align-items: center; justify-content: center;';
+      seg.innerHTML = best.v[i] > 8 ? '<span style="font-size: 10px; font-weight: 500; color: ' + t.dark + ';">' + pct + '%</span>' : '';
+      chartElTarget.appendChild(seg);
+    });
+    labelElTarget.textContent = best.label;
+  }
+
+  function findMatch() {
+    renderMatchInto(matchChartEl, matchLabelEl, history);
+    renderMatchInto(matchChartUSEl, matchLabelUSEl, historyUS);
+  }
+
+  tiers.forEach(function(t, i) {
+    document.getElementById('s-' + i).addEventListener('input', function(e) {
+      handleChange(i, parseFloat(e.target.value));
+    });
+  });
+
+  document.getElementById('resetEqual').addEventListener('click', function() {
+    values = [20, 20, 20, 20, 20];
+    render();
+  });
+
+  document.getElementById('findMatch').addEventListener('click', findMatch);
+
+  render();
+  syncChartHeight();
+})();
+</script>
